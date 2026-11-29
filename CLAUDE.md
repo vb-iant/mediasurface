@@ -16,8 +16,9 @@ up, since they're separate Vercel projects reading from their own repos.
 
 ## Project scope (agreed 2026-11-29, Ian)
 
-Mediasurface covers work in the mediasurface repo and the client viewer
-(`vb-iant/velocity-b-tools`). It is the reference implementation: shared
+Mediasurface covers work in the mediasurface repo, including the client
+report viewer (built inside mediasurface since 2026-11-29 — see "Client
+report publishing"). It is the reference implementation: shared
 blog and CMS features are built here first, and each site should work the
 same way. Each site's own changes, including moving it onto the shared
 blog code, live in that site's repo and on its own CTRL board.
@@ -1405,7 +1406,32 @@ Data API writes, so `scripts/github_batch.py` can't push here; the
 2026-10-12 commits were made with plain `git commit` + `git push` from a
 full clone (same result: one commit per change set).
 
-### Client report publishing (decided + built 2026-10-14, Ian)
+### Client report publishing (decided + built 2026-10-14, Ian; revised 2026-11-29)
+
+**REVISED 2026-11-29 (Ian) — read this first.** The separate viewer app
+(`vb-iant/velocity-b-tools`, its own Vercel project) at
+tools.velocity-b.com is **reversed**: Ian is moving away from the Velocity
+B business. The viewer is built **inside mediasurface** instead (e.g.
+`<domain>/c/<token>`), sharing the Blob store already connected to this
+project. No second repo, no second Vercel project, no tools.velocity-b.com.
+- **Domain: open decision** (CTRL `tm-1795974302138`). The viewer runs at
+  mediasurface.app until then; `CLIENT_VIEWER_URL` should default to this
+  app's own origin so the domain can change without code changes. If it
+  changes after links have gone to clients, keep the old links working.
+- **Branding: Velocity B for now** (PDF, workbook, viewer); revisit with
+  the domain.
+- **Trade-off accepted:** the 2026-10-14 split kept client-facing pages
+  out of the app that holds the GitHub token and the admin. Inside
+  mediasurface, the viewer routes must be passcode-gated, outside the
+  `/admin` proxy matcher, read only from Blob, and never touch GitHub or
+  admin routes.
+- The viewer code built on 2026-10-14 was never pushed and is lost; rebuild
+  it here from the description below. Build card: `tm-1792146826843`.
+- Everything below about storage layout, passcodes, snapshots and the admin
+  panel still stands. References to "both apps", copying `storage.ts` /
+  `records.ts` into the viewer, `VIEWER_SECRET` and tools.velocity-b.com
+  describe the October plan and no longer apply.
+
 
 **Why:** after working through the PDF and workbook with a client, the
 problem was navigating them, not running audits. So clients get the
@@ -1461,8 +1487,9 @@ optional `CLIENT_VIEWER_URL` (default `https://tools.velocity-b.com`).
 
 **Blob store set up 2026-11-29 (Ian):** private store created in Vercel
 and connected to the mediasurface project (go-live step 3; CTRL
-`tm-1795966893780`). Not yet connected to velocity-b-tools — that project
-doesn't exist yet. First user: stored SEO reports (`tm-1791737761281`).
+`tm-1795966893780`). (The velocity-b-tools connection planned at the time is no
+longer needed — see the 2026-11-29 revision above.) First user: stored SEO
+reports (`tm-1791737761281`).
 
 **Verified locally 2026-10-14** (both apps on `next start`, shared local
 store, headless Chromium): real velocity-b.com audit (72 pages, speed on)
