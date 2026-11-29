@@ -1459,6 +1459,11 @@ checking the admin session itself (outside the proxy matcher, like
 **Env:** `BLOB_READ_WRITE_TOKEN` (set by connecting the store),
 optional `CLIENT_VIEWER_URL` (default `https://tools.velocity-b.com`).
 
+**Blob store set up 2026-11-29 (Ian):** private store created in Vercel
+and connected to the mediasurface project (go-live step 3; CTRL
+`tm-1795966893780`). Not yet connected to velocity-b-tools — that project
+doesn't exist yet. First user: stored SEO reports (`tm-1791737761281`).
+
 **Verified locally 2026-10-14** (both apps on `next start`, shared local
 store, headless Chromium): real velocity-b.com audit (72 pages, speed on)
 → client created → published → viewer link: wrong passcode rejected,
