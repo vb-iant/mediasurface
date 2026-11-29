@@ -22,9 +22,12 @@ import {
 } from "./records";
 import { PUBLISHED_REPORT_VERSION, type PublishedReport } from "@/lib/seo/report/publish";
 
-/** Where client links point. */
+/**
+ * Where client links point. mediasurface.app (Ian, 2026-11-29: moved off
+ * tools.velocity-b.com); CLIENT_VIEWER_URL overrides it if the domain changes.
+ */
 export function viewerBaseUrl(): string {
-  return (process.env.CLIENT_VIEWER_URL || "https://tools.velocity-b.com").replace(/\/+$/, "");
+  return (process.env.CLIENT_VIEWER_URL || "https://mediasurface.app").replace(/\/+$/, "");
 }
 
 export function clientLink(token: string): string {

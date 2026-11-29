@@ -2,7 +2,7 @@
 
 /**
  * "Share with client" panel on the audit overview (Ian, 2026-10-14):
- * publishes this audit as an interactive report at tools.velocity-b.com,
+ * publishes this audit as an interactive report at mediasurface.app,
  * behind one link + passcode per client. The client always sees their
  * newest report; every published report is kept for the later "past
  * reports" view. See CLAUDE.md "Client report publishing".
@@ -167,7 +167,7 @@ export function PublishPanel({ record }: { record: AuditRecord }) {
     <section className={`${card} mt-4 px-4 py-4`} aria-label="Share with client">
       <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">Share with client</h2>
       <p className={`mt-0.5 text-xs ${muted}`}>
-        Publishes this audit as an interactive report at tools.velocity-b.com. Each client has one link and one passcode, and always
+        Publishes this audit as an interactive report at mediasurface.app. Each client has one link and one passcode, and always
         sees the newest report you&apos;ve published for them.
       </p>
 

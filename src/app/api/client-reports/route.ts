@@ -4,7 +4,7 @@ import { createClient, listClients } from "@/lib/client-reports/admin";
 import { storageError } from "@/lib/client-reports/http";
 
 /**
- * Clients who can see published SEO reports at tools.velocity-b.com.
+ * Clients who can see published SEO reports at mediasurface.app.
  * GET lists them (with their published reports); POST creates one and
  * returns its passcode — the only time the passcode is ever shown, since
  * only a hash is stored. Admin session required.

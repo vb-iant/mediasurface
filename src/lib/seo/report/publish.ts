@@ -1,8 +1,8 @@
 /**
  * The published client report: a frozen snapshot of one finished audit,
- * shaped for the client viewer at tools.velocity-b.com (separate repo,
- * `vb-iant/velocity-b-tools`). Decided with Ian 2026-10-14 — see CLAUDE.md
- * "Client report publishing".
+ * shaped for the client viewer at mediasurface.app/c/<token> (inside this
+ * app since 2026-11-29; originally a separate app at tools.velocity-b.com).
+ * Decided with Ian 2026-10-14 — see CLAUDE.md "Client report publishing".
  *
  * Pure (no React, no DOM), built in the browser from the audit already in
  * the tab, the same way the PDF and workbook are. Unlike the PDF it keeps

@@ -1414,10 +1414,11 @@ tools.velocity-b.com is **reversed**: Ian is moving away from the Velocity
 B business. The viewer is built **inside mediasurface** instead (e.g.
 `<domain>/c/<token>`), sharing the Blob store already connected to this
 project. No second repo, no second Vercel project, no tools.velocity-b.com.
-- **Domain: open decision** (CTRL `tm-1795974302138`). The viewer runs at
-  mediasurface.app until then; `CLIENT_VIEWER_URL` should default to this
-  app's own origin so the domain can change without code changes. If it
-  changes after links have gone to clients, keep the old links working.
+- **Domain: mediasurface.app** (Ian, 2026-11-29, closing CTRL
+  `tm-1795974302138`). Client links are `https://mediasurface.app/c/<token>`;
+  `CLIENT_VIEWER_URL` defaults to that and overrides it if the domain ever
+  changes. If it changes after links have gone to clients, keep the old
+  links working.
 - **Branding: Velocity B for now** (PDF, workbook, viewer); revisit with
   the domain.
 - **Trade-off accepted:** the 2026-10-14 split kept client-facing pages
@@ -1483,7 +1484,8 @@ checking the admin session itself (outside the proxy matcher, like
 `/api/seo/*`).
 
 **Env:** `BLOB_READ_WRITE_TOKEN` (set by connecting the store),
-optional `CLIENT_VIEWER_URL` (default `https://tools.velocity-b.com`).
+optional `CLIENT_VIEWER_URL` (default `https://mediasurface.app`; was
+`https://tools.velocity-b.com` until 2026-11-29).
 
 **Blob store set up 2026-11-29 (Ian):** private store created in Vercel
 and connected to the mediasurface project (go-live step 3; CTRL
