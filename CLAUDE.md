@@ -14,6 +14,20 @@ One shared admin, not one admin per site. Own repo, own Vercel project,
 deployed independently — if the admin goes down, the sites it manages stay
 up, since they're separate Vercel projects reading from their own repos.
 
+## Project scope (agreed 2026-11-29, Ian)
+
+Mediasurface covers work in the mediasurface repo and the client viewer
+(`vb-iant/velocity-b-tools`). It is the reference implementation: shared
+blog and CMS features are built here first, and each site should work the
+same way. Each site's own changes, including moving it onto the shared
+blog code, live in that site's repo and on its own CTRL board.
+
+**CTRL:** board "Mediasurface" (`board-1786111284861`) holds this work,
+split into three workstreams by label — `MS: CMS`, `MS: SEO`,
+`MS: Client`. The old "Mediasurface SEO" board (`board-1787236546549`)
+was merged into it on 2026-11-29 and is retired; "Mediasurface Admin" was
+renamed "Mediasurface" the same day.
+
 ## Sites managed
 
 | Site | Repo | Content shape |
@@ -246,7 +260,7 @@ render silently wrong, not silently missing:
   silently dropped.
 
 This is expected, already-scoped work — see the Rockstar CMO schema gaps
-on the main board (`tm-1786117963464`) and the Phase 1→2 checkpoint
+on the Rockstar CMO board (`tm-1786117963464`, moved there 2026-11-29) and the Phase 1→2 checkpoint
 (`tm-1786118570378`). Real Rockstar CMO onboarding is schema-reconciliation
 work that happens once the mediasurface reference implementation is
 designed and built, not something the post list view was ever meant to
@@ -367,7 +381,7 @@ patches to the existing code.
 
 **Status as of 2026-09-04: all 9 tracked items done.** Scope grew from the
 original 4 (below, kept for history) after a direct repo comparison found
-more gaps than first assumed. Full list, CTRL board "Mediasurface Admin",
+more gaps than first assumed. Full list, CTRL board "Mediasurface" (was "Mediasurface Admin"),
 tracking task `tm-1786122063210`:
 
 1. Draft/published enforcement — done
@@ -638,7 +652,8 @@ Resolved `tm-1786201478243` ("Add search to post list view") — its open scopin
 ## SEO audit tool (2026-10-11)
 
 A site-audit tool at `/admin/seo`, scoped with Ian 2026-10-11. CTRL board
-"Mediasurface SEO" (`board-1787236546549`), tracking task
+"Mediasurface" (`board-1786111284861`, label `MS: SEO`; originally the
+now-retired "Mediasurface SEO" board), tracking task
 `tm-1791737751723`. Phase 1 (discovery + on-screen report) built same day.
 
 **Scope decisions:**
@@ -931,7 +946,7 @@ link checks and sitemap comparisons but aren't crawled further.
 
 ### Phase 4: more technical checks (2026-10-11)
 
-Scoped with Ian; CTRL tasks on the Mediasurface SEO board (phase 4). Page
+Scoped with Ian; CTRL tasks on the Mediasurface board, `MS: SEO` (phase 4). Page
 speed via PageSpeed Insights is phase 5 (key in Vercel env
 `PAGESPEED_API_KEY`, copy in project knowledge
 `claude/mediasurface-pagespeed-credentials.md`). "Saved history" moved to
@@ -1130,7 +1145,7 @@ template-level (the type sample catches them) and heavy images /
 uncompressed HTML are already checked on every page. A full-site scan
 (15–20 min on a ~200-page site) would be a background "email me when
 it's done" job, which needs the same server-side jobs + storage as saved
-history — logged as a Later item on the Mediasurface SEO board.
+history — logged as a Later item on the Mediasurface board (`MS: SEO`).
 Instead the sample also includes pages **the crawl flagged as likely
 slow** (`riskyPages()` in `speed.ts`): heavy images (> 300 KB, ignoring
 images shared by more than 20% of pages — on contentbloom.com one 1.2 MB
@@ -1192,8 +1207,8 @@ velocity-b.com in all four steps, desktop light and 390px dark.
 
 ### Backlog: phase 6 keywords (decided 2026-10-12; built 2026-10-13 as the content scan, below)
 
-Ian picked three crawl-only keyword features for the backlog (Mediasurface
-SEO board): **Site topic map** (`tm-1791804554307`), **What each page
+Ian picked three crawl-only keyword features for the backlog (then the
+Mediasurface SEO board, now merged into "Mediasurface"): **Site topic map** (`tm-1791804554307`), **What each page
 targets** — inferred focus phrase (`tm-1791804557282`), and **Target
 keyword check** — client's phrases → which page targets each and where it
 appears (`tm-1791804561166`). Deliberately **no keyword-density score**
