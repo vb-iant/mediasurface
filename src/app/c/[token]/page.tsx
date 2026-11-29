@@ -21,6 +21,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: `Site audit report — ${BRAND.name}`,
+  description: `A private site audit report prepared by ${BRAND.name}.`,
   robots: { index: false, follow: false, nocache: true },
   referrer: "no-referrer",
 };
