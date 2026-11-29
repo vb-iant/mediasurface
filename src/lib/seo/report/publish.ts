@@ -9,10 +9,10 @@
  * EVERY affected URL per finding, because the viewer is where clients drill
  * down instead of opening the spreadsheet.
  *
- * **This is a data contract shared with another repo.** The viewer has a
- * copy of these types (`src/lib/report-types.ts` there). Changing a field
- * means bumping PUBLISHED_REPORT_VERSION and teaching the viewer the new
- * shape — reports already published keep their old version forever.
+ * **This is a data contract with every report already published.** The
+ * viewer (src/app/c/[token]/report-view.tsx) reads these types. Changing a
+ * field means bumping PUBLISHED_REPORT_VERSION and teaching the viewer the
+ * new shape — reports already published keep their old version forever.
  */
 
 import type { AuditResult, AuditPage } from "@/lib/seo/types";

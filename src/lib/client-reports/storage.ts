@@ -1,7 +1,7 @@
 /**
- * Storage for published client reports — a private Vercel Blob store shared
- * with the client viewer (`vb-iant/velocity-b-tools`). mediasurface writes,
- * the viewer reads. Layout (see CLAUDE.md "Client report publishing"):
+ * Storage for published client reports — a private Vercel Blob store. The
+ * admin writes; the client viewer (/c/[token], in this app since 2026-11-29)
+ * only reads. Layout (see CLAUDE.md "Client report publishing"):
  *
  *   clients/<token>.json                         one per client
  *   reports/<token>/<stamp>-<host>-<rand>.json.gz  one per published audit
@@ -10,9 +10,8 @@
  *
  * Driver: Vercel Blob when BLOB_READ_WRITE_TOKEN is set (connecting the
  * store to the Vercel project sets it). Without it, outside production, a
- * local folder (CLIENT_REPORTS_DIR, default ./.client-reports) so both apps
- * can be run and tested together on one machine. This file is copied
- * verbatim into the viewer repo — keep the two in step.
+ * local folder (CLIENT_REPORTS_DIR, default ./.client-reports) so the admin
+ * and the viewer can be tested together on one machine.
  */
 
 import "server-only";

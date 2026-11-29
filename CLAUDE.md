@@ -1427,12 +1427,52 @@ project. No second repo, no second Vercel project, no tools.velocity-b.com.
   mediasurface, the viewer routes must be passcode-gated, outside the
   `/admin` proxy matcher, read only from Blob, and never touch GitHub or
   admin routes.
-- The viewer code built on 2026-10-14 was never pushed and is lost; rebuild
-  it here from the description below. Build card: `tm-1792146826843`.
+- The viewer code built on 2026-10-14 was never pushed and is lost; it was
+  rebuilt here on 2026-11-29 (see "Viewer — built 2026-11-29" below).
+  Build card: `tm-1792146826843`.
 - Everything below about storage layout, passcodes, snapshots and the admin
   panel still stands. References to "both apps", copying `storage.ts` /
   `records.ts` into the viewer, `VIEWER_SECRET` and tools.velocity-b.com
   describe the October plan and no longer apply.
+
+**Viewer — built 2026-11-29** (`src/app/c/[token]/`):
+- `page.tsx` (server): unknown/withdrawn token → "This link isn't active";
+  no valid cookie → passcode form; else reads the client's newest report
+  from Blob and renders it. `force-dynamic`, `noindex`, `no-referrer`.
+  Outside the `/admin` proxy matcher; imports only `records.ts`,
+  `viewer-session.ts` and report types — never `admin.ts`, GitHub or the
+  admin session.
+- `actions.ts`: server actions `unlock` (checks the passcode with
+  `verifyPasscode` — forgiving of capitals/spaces — sets the cookie,
+  redirects) and `signOut`.
+- **Cookie** `ms_viewer`, HttpOnly, SameSite=Lax, Secure in production,
+  `path=/c/<token>`, 30 days (`src/lib/client-reports/viewer-session.ts`).
+  **Signed with the client's own stored passcode hash + salt** (HMAC-SHA256),
+  not `AUTH_SECRET` or any env var — Ian agreed 2026-11-29. Payload carries
+  the token, so one client's cookie can't open another link. "New passcode"
+  changes the hash → every device signed out. No new env var needed.
+- `report-view.tsx` (client): four tabs over the `PublishedReport` —
+  **Overview** (totals, "Fix these first" = `topIssues`, one card per area
+  with counts + metrics, About this audit), **Issues** (by area, severity
+  filter, search; each finding expands to description, why/how, guide link,
+  every affected URL with link sources, 50 at a time), **Pages** (search,
+  "only pages with issues", row expands to page details + its issues, which
+  jump to the Issues tab), **Page speed** (lab averages, real-visitor
+  verdict, sampled pages). Velocity B colours/fonts from
+  `src/lib/seo/report/brand.ts`; light only.
+- Not built (v1): past reports list (`tm-1795965066123`), rate limiting on
+  passcode attempts (128-bit token + 3-word passcode + 210k-iteration PBKDF2
+  per try make guessing impractical; revisit if links get shared widely).
+- **Verified locally 2026-11-29** (`next start`, local store, headless
+  Chrome, real velocity-b.com audit with speed: 72 pages, 6 errors / 101
+  warnings / 85 notices, 1 broken link): published from the admin panel →
+  gate; wrong passcode rejected; passcode in capitals / with spaces
+  accepted; all four tabs render at 1280px and 390px, no console errors, no
+  page-level horizontal scroll; top issue jumps to Issues and opens it;
+  cookie path-scoped + HttpOnly; reload stays signed in; unknown token →
+  not active; withdraw → not active, restore → report back; new passcode →
+  signed-in session back to the gate, old passcode rejected, new one works;
+  sign out → gate; gate HTML carries no report data.
 
 
 **Why:** after working through the PDF and workbook with a client, the

@@ -1,8 +1,8 @@
 /**
- * Client + published-report records, and passcode checking. Shared with the
- * client viewer (`vb-iant/velocity-b-tools`), which has a verbatim copy —
- * keep the two in step. Admin-only operations (create client, publish,
- * reset passcode) live in ./admin.ts, which the viewer doesn't have.
+ * Client + published-report records, and passcode checking. Used by both the
+ * admin and the client viewer (/c/[token]). Admin-only operations (create
+ * client, publish, reset passcode) live in ./admin.ts — the viewer must never
+ * import it.
  *
  * One link + one passcode per client (Ian, 2026-10-14). The link token is
  * also the client's id: 128 random bits, so the link alone is unguessable
