@@ -156,7 +156,7 @@ export const MAX_UPLOAD_BYTES = 4_400_000;
 /** Max size once unzipped — a 5,000-page audit is a few MB. */
 const MAX_UNZIPPED_BYTES = 60_000_000;
 
-/** Validates the gzipped snapshot and stores it as the client's newest report. */
+/** Validates the gzipped snapshot and stores it as the client's newest report (earlier ones stay listed in the viewer). */
 export async function publishReport(token: string, gz: Buffer): Promise<ReportRef> {
   if (!isToken(token)) throw new Error("Unknown client.");
   const rec = await getClient(token);

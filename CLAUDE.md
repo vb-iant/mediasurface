@@ -1460,7 +1460,23 @@ project. No second repo, no second Vercel project, no tools.velocity-b.com.
   jump to the Issues tab), **Page speed** (lab averages, real-visitor
   verdict, sampled pages). Velocity B colours/fonts from
   `src/lib/seo/report/brand.ts`; light only.
-- Not built (v1): past reports list (`tm-1795965066123`), rate limiting on
+- **Past reports — built 2026-11-29** (Ian; CTRL `tm-1795965066123`): the
+  newest report opens first; with more than one, a "Your reports" picker
+  under the title lists every report (date + time, site, "(latest)"),
+  newest first. Choosing one loads `?report=<id>` — the id is the file name
+  without `.json.gz` (`reportId()` / `findReport()` in `records.ts`), only
+  ever looked up in *this* token's list, so it can't reach another client's
+  report or a path. An earlier report shows a "This is an earlier report …
+  See the latest report" banner. Unknown/removed ids show the latest with
+  "no longer available". Reports removed in the admin drop off the list;
+  the picker hides when only one is left. Admin panel copy updated.
+  Verified locally (two real published audits, velocity-b.com and
+  mediasurface.app, 1280 + 390px): picker order + labels, open older,
+  tabs work, banner, back to latest, back/forward + direct URL, bad and
+  path-like ids, another client's link with this id shows nothing,
+  signed-out `?report=` gets only the gate, removed report falls back, no
+  console errors, no page-level horizontal scroll.
+- Not built (v1): rate limiting on
   passcode attempts (128-bit token + 3-word passcode + 210k-iteration PBKDF2
   per try make guessing impractical; revisit if links get shared widely).
 - **Verified locally 2026-11-29** (`next start`, local store, headless
@@ -1487,9 +1503,9 @@ only reads. Mediasurface keeps the GitHub token; the viewer never has it.
 - tools.velocity-b.com, not a separate domain.
 - Two repos, two Vercel projects; the only link is a shared **private
   Vercel Blob store** connected to both.
-- **One link + one passcode per client**, not per report. v1 shows the
-  client's newest report; **next version lists past reports** at the same
-  link (every report is already kept).
+- **One link + one passcode per client**, not per report. The newest
+  report opens first; past reports are listed at the same link (built
+  2026-11-29).
 
 **This reverses "nothing stored server-side" for published reports only.**
 Audits still live in the browser tab; publishing stores a frozen snapshot

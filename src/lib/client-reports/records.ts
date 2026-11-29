@@ -134,6 +134,22 @@ export async function listReports(token: string): Promise<ReportRef[]> {
     .sort((a, b) => b.pathname.localeCompare(a.pathname));
 }
 
+/**
+ * A report's id in viewer URLs (/c/<token>?report=<id>): its file name
+ * without ".json.gz", e.g. "20261129T190147Z-velocity-b.com-sj2FYq8E".
+ * Never a path — the token always comes from the link, so one client can't
+ * open another client's report by editing the id.
+ */
+export function reportId(ref: ReportRef): string {
+  return ref.pathname.slice(reportPrefix(ref.token).length).replace(/\.json\.gz$/, "");
+}
+
+/** The client's report with this id, from an already-fetched list; null if it isn't theirs or doesn't exist. */
+export function findReport(refs: ReportRef[], id: string): ReportRef | null {
+  if (!/^[A-Za-z0-9.-]{1,120}$/.test(id)) return null;
+  return refs.find((r) => reportId(r) === id) ?? null;
+}
+
 /** The stored report JSON, parsed. Typed by the caller (the shapes differ per repo). */
 export async function readReport<T = unknown>(ref: ReportRef): Promise<T | null> {
   const buf = await storage.get(ref.pathname);

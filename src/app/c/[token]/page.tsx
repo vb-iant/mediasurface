@@ -1,6 +1,7 @@
 // Client report viewer — mediasurface.app/c/<token> (Ian, 2026-11-29; CTRL
 // tm-1792146826843). One link + one passcode per client; shows the client's
-// newest published report. See CLAUDE.md "Client report publishing".
+// newest published report, and any earlier one via ?report=<id> (past
+// reports, tm-1795965066123). See CLAUDE.md "Client report publishing".
 //
 // Public route, deliberately outside the /admin proxy matcher: it has its own
 // passcode gate (viewer cookie signed with the client's passcode hash, see
@@ -9,7 +10,7 @@
 
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { getClient, isToken, listReports, readReport } from "@/lib/client-reports/records";
+import { findReport, getClient, isToken, listReports, readReport, reportId } from "@/lib/client-reports/records";
 import { verifyViewerSession, VIEWER_COOKIE_NAME } from "@/lib/client-reports/viewer-session";
 import { PUBLISHED_REPORT_VERSION, type PublishedReport } from "@/lib/seo/report/publish";
 import { VELOCITY_B_BRAND as BRAND } from "@/lib/seo/report/brand";
@@ -113,8 +114,9 @@ const inactive = (token: string) => (
   </Shell>
 );
 
-export default async function ClientReportPage({ params }: PageProps<"/c/[token]">) {
+export default async function ClientReportPage({ params, searchParams }: PageProps<"/c/[token]">) {
   const { token } = await params;
+  const requested = (await searchParams).report;
   if (!isToken(token)) return inactive(token);
 
   let rec;
@@ -141,17 +143,39 @@ export default async function ClientReportPage({ params }: PageProps<"/c/[token]
   }
 
   const refs = await listReports(token);
-  const newest = refs[0];
-  const report = newest ? await readReport<PublishedReport>(newest) : null;
+  const latest = refs[0];
+  // An unknown or removed ?report= falls back to the newest, with a note.
+  const asked = typeof requested === "string" && requested ? findReport(refs, requested) : null;
+  const missing = typeof requested === "string" && !!requested && !asked;
+  const current = asked ?? latest;
+  const report = current ? await readReport<PublishedReport>(current) : null;
+  const list = refs.map((r) => ({ id: reportId(r), publishedAt: r.publishedAt, host: r.host }));
 
   return (
     <Shell token={token} signedIn clientName={rec.name}>
-      {!newest ? (
+      {!current ? (
         <Message title="No report yet">Your first report hasn&apos;t been published yet. Check back soon.</Message>
       ) : !report || report.version !== PUBLISHED_REPORT_VERSION ? (
-        <Message title="Report unavailable">This report couldn&apos;t be opened. Please let us know and we&apos;ll send it again.</Message>
+        <Message title="Report unavailable">
+          This report couldn&apos;t be opened. Please let us know and we&apos;ll send it again.
+          {current !== latest ? (
+            <>
+              {" "}
+              <a href={`/c/${token}`} className="font-semibold text-[var(--vb-primary)] underline underline-offset-2">
+                See your latest report
+              </a>
+            </>
+          ) : null}
+        </Message>
       ) : (
-        <ReportView report={report} publishedAt={newest.publishedAt} />
+        <ReportView
+          key={reportId(current)}
+          report={report}
+          publishedAt={current.publishedAt}
+          reports={list}
+          currentId={reportId(current)}
+          missingRequested={missing}
+        />
       )}
     </Shell>
   );

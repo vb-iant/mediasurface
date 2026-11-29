@@ -2,11 +2,12 @@
 
 /**
  * The client-facing report: four tabs (Overview, Issues, Pages, Page speed)
- * over one PublishedReport snapshot. Read-only; everything it shows is in
- * the snapshot, so it never calls back to the server.
+ * over one PublishedReport snapshot, plus a picker for the client's earlier
+ * reports (?report=<id>; the page loads the chosen one). Read-only.
  */
 
 import { useMemo, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import type { PublishedFinding, PublishedPage, PublishedReport, PublishedSection } from "@/lib/seo/report/publish";
 
 type Tab = "overview" | "issues" | "pages" | "speed";
@@ -28,6 +29,7 @@ const display = { fontFamily: "var(--vb-display)" } as const;
 const label = "text-xs font-semibold uppercase tracking-wide text-[var(--vb-muted)]";
 const linkCls = "text-[var(--vb-primary)] underline decoration-[var(--vb-accent)] underline-offset-2 hover:decoration-2";
 
+const fmtWhen = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
 const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "—");
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
 
@@ -582,6 +584,44 @@ function Speed({ report }: { report: PublishedReport }) {
   );
 }
 
+// ------------------------------------------------------------ Past reports
+
+export interface ReportListItem {
+  id: string;
+  publishedAt: string;
+  host: string;
+}
+
+function ReportPicker({ reports, currentId }: { reports: ReportListItem[]; currentId: string }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [pending, setPending] = useState(false);
+  const latestId = reports[0]?.id;
+  const go = (id: string) => {
+    setPending(true);
+    router.push(id === latestId ? pathname : `${pathname}?report=${encodeURIComponent(id)}`);
+  };
+  return (
+    <label className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+      <span className="font-semibold">Your reports</span>
+      <select
+        value={currentId}
+        disabled={pending}
+        onChange={(e) => go(e.target.value)}
+        className="max-w-full rounded-md border border-[var(--vb-hairline)] bg-white px-3 py-1.5 text-sm disabled:opacity-60"
+      >
+        {reports.map((r, i) => (
+          <option key={r.id} value={r.id}>
+            {fmtWhen(r.publishedAt)} · {r.host}
+            {i === 0 ? " (latest)" : ""}
+          </option>
+        ))}
+      </select>
+      <span className="text-[var(--vb-muted)]">{pending ? "Opening…" : `${reports.length} published`}</span>
+    </label>
+  );
+}
+
 // ------------------------------------------------------------ Shell
 
 const TABS: { id: Tab; label: string }[] = [
@@ -591,7 +631,21 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "speed", label: "Page speed" },
 ];
 
-export function ReportView({ report, publishedAt }: { report: PublishedReport; publishedAt: string }) {
+export function ReportView({
+  report,
+  publishedAt,
+  reports,
+  currentId,
+  missingRequested,
+}: {
+  report: PublishedReport;
+  publishedAt: string;
+  reports: ReportListItem[];
+  currentId: string;
+  missingRequested: boolean;
+}) {
+  const pathname = usePathname();
+  const isLatest = reports[0]?.id === currentId;
   const [tab, setTab] = useState<Tab>("overview");
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const findingById = useMemo(() => {
@@ -616,6 +670,20 @@ export function ReportView({ report, publishedAt }: { report: PublishedReport; p
         <p className="mt-1 text-sm text-[var(--vb-muted)]">
           Audit run {fmtDate(report.audit.startedAt)} · published {fmtDate(publishedAt)} · {plural(report.audit.pagesCrawled, "page")} checked
         </p>
+        {reports.length > 1 ? <ReportPicker reports={reports} currentId={currentId} /> : null}
+        {missingRequested ? (
+          <div className="mt-4 rounded-lg border border-[var(--vb-hairline)] bg-white px-4 py-3 text-sm">
+            The report you asked for is no longer available, so this is your latest report.
+          </div>
+        ) : null}
+        {!isLatest ? (
+          <div className="mt-4 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+            <span className="font-semibold">This is an earlier report</span> from {fmtDate(publishedAt)}.{" "}
+            <a href={pathname} className="font-semibold underline underline-offset-2">
+              See the latest report
+            </a>
+          </div>
+        ) : null}
         {report.audit.partial.length ? (
           <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
             <span className="font-semibold">Partial audit.</span> {report.audit.partial.join(" ")}

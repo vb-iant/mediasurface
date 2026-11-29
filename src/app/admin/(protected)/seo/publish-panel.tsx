@@ -3,9 +3,9 @@
 /**
  * "Share with client" panel on the audit overview (Ian, 2026-10-14):
  * publishes this audit as an interactive report at mediasurface.app,
- * behind one link + passcode per client. The client always sees their
- * newest report; every published report is kept for the later "past
- * reports" view. See CLAUDE.md "Client report publishing".
+ * behind one link + passcode per client. The client sees their newest
+ * report first and can open any earlier one from the same link (past
+ * reports, 2026-11-29). See CLAUDE.md "Client report publishing".
  *
  * The snapshot is built here in the browser from the audit already in the
  * tab, gzipped, and sent to /api/client-reports/<token>/publish.
@@ -167,8 +167,8 @@ export function PublishPanel({ record }: { record: AuditRecord }) {
     <section className={`${card} mt-4 px-4 py-4`} aria-label="Share with client">
       <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">Share with client</h2>
       <p className={`mt-0.5 text-xs ${muted}`}>
-        Publishes this audit as an interactive report at mediasurface.app. Each client has one link and one passcode, and always
-        sees the newest report you&apos;ve published for them.
+        Publishes this audit as an interactive report at mediasurface.app. Each client has one link and one passcode. They see
+        the newest report you&apos;ve published for them first, and can open earlier ones from the same link.
       </p>
 
       {clients === null ? (
