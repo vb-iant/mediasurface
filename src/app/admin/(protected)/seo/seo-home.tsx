@@ -6,7 +6,23 @@ import { useState } from "react";
 import { normaliseInputUrl } from "@/lib/seo/urls";
 import { ESTIMATED_PAGES_PER_SECOND, PAGE_LIMIT, PAGE_LIMIT_OPTIONS } from "@/lib/seo/types";
 import { MAX_TARGET_PHRASES, parseTargets } from "@/lib/seo/content/model";
-import { removeAudit, startAudit, isActive, isContentScan, contentPrefill, useAuditStore, type AuditRecord } from "./audit-store";
+import {
+  deleteAudit,
+  retrySave,
+  startAudit,
+  isActive,
+  isContentScan,
+  contentPrefill,
+  useAuditStore,
+  useSavedAudits,
+  type AuditOptions,
+  type AuditPhase,
+  type AuditRecord,
+  type AuditSummary,
+  type SaveState,
+} from "./audit-store";
+import { auditHost, partialNote } from "./saved-client";
+import type { SavedAuditMeta } from "@/lib/seo/saved/types";
 import { card, muted } from "./report";
 import { PhaseBadge } from "./audit-views";
 
@@ -205,23 +221,7 @@ export function SeoHome() {
         </p>
       )}
 
-      <section className="mt-10">
-        <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">This session&apos;s audits and scans</h2>
-        <p className={`mt-1 text-xs ${muted}`}>Kept until you close this tab (the last {10}).</p>
-        <div className={`mt-3 ${card}`}>
-          {!hydrated ? (
-            <p className={`px-4 py-6 text-center text-sm ${muted}`}>Loading…</p>
-          ) : audits.length === 0 ? (
-            <p className={`px-4 py-6 text-center text-sm ${muted}`}>No audits yet.</p>
-          ) : (
-            <ul className="divide-y divide-zinc-100 dark:divide-zinc-900">
-              {audits.map((a) => (
-                <AuditRow key={a.id} record={a} />
-              ))}
-            </ul>
-          )}
-        </div>
-      </section>
+      <SavedAudits audits={audits} hydrated={hydrated} />
     </div>
   );
 }
@@ -234,22 +234,131 @@ function hostOf(url: string): string {
   }
 }
 
-function AuditRow({ record }: { record: AuditRecord }) {
-  const s = record.summary;
-  const pages = record.audit?.pages.length ?? 0;
-  const content = isContentScan(record);
+/** One row of the saved list: a saved audit's meta, or an audit only in this tab (running / not saved yet). */
+interface Row {
+  id: string;
+  content: boolean;
+  host: string;
+  createdAt: string;
+  phase: AuditPhase;
+  pages: number;
+  options: AuditOptions;
+  summary: AuditSummary | null;
+  partialNote: string | null;
+  save: SaveState | null;
+}
+
+function rowFromMeta(m: SavedAuditMeta): Row {
+  return {
+    id: m.id,
+    content: m.kind === "content",
+    host: m.host,
+    createdAt: m.createdAt,
+    phase: m.phase,
+    pages: m.summary?.pages ?? 0,
+    options: m.options,
+    summary: m.summary,
+    partialNote: m.partialNote,
+    save: { status: "saved", at: m.savedAt, error: null },
+  };
+}
+
+function rowFromRecord(r: AuditRecord): Row {
+  return {
+    id: r.id,
+    content: isContentScan(r),
+    host: auditHost(r),
+    createdAt: r.createdAt,
+    phase: r.phase,
+    pages: r.summary?.pages ?? r.audit?.pages.length ?? 0,
+    options: r.options,
+    summary: r.summary,
+    partialNote: isActive(r) ? null : partialNote(r),
+    save: isActive(r) ? null : (r.saved ?? null),
+  };
+}
+
+/** Saved audits by site, then by date, newest first (replaces "This session's audits", 2026-11-29). */
+function SavedAudits({ audits, hydrated }: { audits: AuditRecord[]; hydrated: boolean }) {
+  const list = useSavedAudits();
+  const byId = new Map(list.metas.map((m) => [m.id, rowFromMeta(m)]));
+  // Audits in this tab win while running or not yet saved.
+  for (const r of audits) if (isActive(r) || r.saved?.status !== "saved" || !byId.has(r.id)) byId.set(r.id, rowFromRecord(r));
+  const rows = [...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const groups = new Map<string, Row[]>();
+  for (const r of rows) groups.set(r.host, [...(groups.get(r.host) ?? []), r]);
+  const loading = !hydrated || list.status === "idle" || (list.status === "loading" && rows.length === 0);
+
+  return (
+    <section className="mt-10">
+      <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">Saved audits and scans</h2>
+      <p className={`mt-1 text-xs ${muted}`}>
+        Every audit and scan is saved when it finishes or is stopped, and kept until you delete it.
+      </p>
+      {list.status === "error" && (
+        <p className="mt-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+          Couldn&apos;t load saved audits: {list.error}{" "}
+          <button type="button" onClick={list.refresh} className="font-medium underline underline-offset-2">
+            Try again
+          </button>
+        </p>
+      )}
+      {loading ? (
+        <div className={`mt-3 ${card}`}>
+          <p className={`px-4 py-6 text-center text-sm ${muted}`}>Loading…</p>
+        </div>
+      ) : rows.length === 0 ? (
+        <div className={`mt-3 ${card}`}>
+          <p className={`px-4 py-6 text-center text-sm ${muted}`}>No audits yet.</p>
+        </div>
+      ) : (
+        [...groups.entries()].map(([host, items]) => (
+          <div key={host} className="mt-4">
+            <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
+              {host} <span className={`font-normal ${muted}`}>· {items.length}</span>
+            </h3>
+            <div className={`mt-2 ${card}`}>
+              <ul className="divide-y divide-zinc-100 dark:divide-zinc-900">
+                {items.map((r) => (
+                  <AuditRow key={r.id} row={r} />
+                ))}
+              </ul>
+            </div>
+          </div>
+        ))
+      )}
+    </section>
+  );
+}
+
+function AuditRow({ row }: { row: Row }) {
+  const s = row.summary;
+  const { content } = row;
+  const active = row.phase === "discovering" || row.phase === "running";
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const del = async () => {
+    if (!confirm(`Delete this ${content ? "content scan" : "audit"} of ${row.host}? This can't be undone. Reports already published to a client aren't affected.`)) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      await deleteAudit(row.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setDeleting(false);
+    }
+  };
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm">
-      <Link href={`/admin/seo/${content ? "content" : "audit"}/${record.id}`} className="min-w-0 flex-1 basis-56">
-        <span className="block truncate font-medium text-zinc-900 hover:underline dark:text-zinc-50">{hostOf(record.requestedUrl)}</span>
+      <Link href={`/admin/seo/${content ? "content" : "audit"}/${row.id}`} className="min-w-0 flex-1 basis-56">
+        <span className="block truncate font-medium text-zinc-900 hover:underline dark:text-zinc-50">{whenLabel(row.createdAt)}</span>
         <span className={`block text-xs ${muted}`}>
-          {new Date(record.createdAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })} ·{" "}
           {content && <span className="font-medium text-violet-700 dark:text-violet-300">Content scan · </span>}
-          {(s?.pages ?? pages).toLocaleString("en-GB")} pages · up to {record.options.pageLimit.toLocaleString("en-GB")}
+          {row.pages.toLocaleString("en-GB")} pages · up to {row.options.pageLimit.toLocaleString("en-GB")}
           {content
-            ? ` · ${record.options.phrases?.length ?? 0} target phrase${record.options.phrases?.length === 1 ? "" : "s"}`
-            : (!record.options.checkExternal ? " · external links not checked" : "") +
-              (record.options.checkSpeed === false ? " · no page speed" : "")}
+            ? ` · ${row.options.phrases?.length ?? 0} target phrase${row.options.phrases?.length === 1 ? "" : "s"}`
+            : (!row.options.checkExternal ? " · external links not checked" : "") +
+              (row.options.checkSpeed === false ? " · no page speed" : "")}
         </span>
       </Link>
       {s && content && s.counted !== false && (
@@ -265,17 +374,40 @@ function AuditRow({ record }: { record: AuditRecord }) {
           <span className="font-medium text-sky-600 dark:text-sky-400">{s.notices}</span> notices
         </span>
       )}
-      <PhaseBadge phase={record.phase} />
-      {!isActive(record) && (
+      {row.partialNote && (
+        <span
+          title={row.partialNote}
+          className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+        >
+          Partial · {row.partialNote}
+        </span>
+      )}
+      {(active || !row.partialNote) && <PhaseBadge phase={row.phase} />}
+      {row.save?.status === "saving" && <span className={`text-xs ${muted}`}>Saving…</span>}
+      {row.save?.status === "error" && (
+        <span className="text-xs text-red-600 dark:text-red-400" title={row.save.error ?? undefined}>
+          Not saved ·{" "}
+          <button type="button" onClick={() => retrySave(row.id)} className="font-medium underline underline-offset-2">
+            Try again
+          </button>
+        </span>
+      )}
+      {!active && (
         <button
           type="button"
-          onClick={() => removeAudit(record.id)}
-          className={`text-xs hover:text-zinc-900 dark:hover:text-zinc-50 ${muted}`}
-          aria-label={`Remove audit of ${hostOf(record.requestedUrl)}`}
+          onClick={del}
+          disabled={deleting}
+          className={`text-xs hover:text-red-700 disabled:opacity-50 dark:hover:text-red-400 ${muted}`}
+          aria-label={`Delete ${content ? "content scan" : "audit"} of ${row.host} from ${whenLabel(row.createdAt)}`}
         >
-          Remove
+          {deleting ? "Deleting…" : "Delete"}
         </button>
       )}
+      {error && <span className="basis-full text-xs text-red-600 dark:text-red-400">{error}</span>}
     </li>
   );
+}
+
+function whenLabel(iso: string): string {
+  return new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }

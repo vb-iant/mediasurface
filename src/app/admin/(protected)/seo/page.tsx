@@ -15,8 +15,8 @@ export default function SeoPage() {
       <p className="mt-1 max-w-2xl text-sm text-zinc-500 dark:text-zinc-400">
         The technical audit finds every page on a site from its sitemap and internal links, then checks links,
         on-page SEO, site structure, structured data, page weight and AI crawler access. The content scan maps what the
-        site is about and checks the client&apos;s target phrases. Results stay in this browser tab until you close
-        it — they aren&apos;t saved anywhere else.
+        site is about and checks the client&apos;s target phrases. Every audit and scan is saved automatically once it
+        finishes, so you can come back to it later.
       </p>
       <SeoHome />
     </div>

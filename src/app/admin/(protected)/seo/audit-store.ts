@@ -17,15 +17,21 @@
  *   an audit found "running" on load is marked stopped, with what it had.
  * - One audit runs at a time.
  *
- * Never sent anywhere: audit data stays in this browser (CLAUDE.md: never
- * write audit data to GitHub).
+ * Saved audits (2026-11-29, CTRL tm-1791737761281): once an audit or scan
+ * finishes, stops or fails, it's also saved to the private Blob store
+ * (saved-client.ts → /api/seo/saved) and re-saved when it changes later
+ * (speed re-run, a diagnosis, content counts). Opening a saved audit that
+ * isn't in this tab downloads it into the store, so every screen works on
+ * it unchanged. Never GitHub (CLAUDE.md: every repo write deploys).
  */
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { runCrawl, crawlPacing } from "@/lib/seo/crawler";
 import type { LinkCheckItem } from "@/lib/seo/crawler";
 import { computeFindings, summarise } from "@/lib/seo/findings";
 import { pickSpeedSample } from "@/lib/seo/speed";
+import type { SavedAuditMeta } from "@/lib/seo/saved/types";
+import { deleteSavedRecord, downloadRecord, listSavedMetas, uploadRecord } from "./saved-client";
 import type {
   AuditResult,
   DiscoveryResult,
@@ -78,11 +84,28 @@ export interface AuditRecord {
   pacingNote: string | null;
   /** Worked out once the audit stops, for the recent-audits list. */
   summary: AuditSummary | null;
+  /** Local only (stripped before upload): has this been saved to the server? */
+  saved?: SaveState;
+}
+
+export interface SaveState {
+  status: "saving" | "saved" | "error";
+  at: string | null;
+  error: string | null;
+}
+
+export interface SavedListState {
+  status: "idle" | "loading" | "ready" | "error";
+  metas: SavedAuditMeta[];
+  error: string | null;
 }
 
 interface StoreState {
   hydrated: boolean;
   audits: AuditRecord[]; // newest first
+  /** Saved audits being fetched into this tab (or found not to exist). */
+  remote: Record<string, "loading" | "missing" | "error">;
+  savedList: SavedListState;
 }
 
 const MAX_AUDITS = 10;
@@ -92,8 +115,9 @@ const HEARTBEAT_MS = 60_000;
 const STALE_SESSION_MS = 24 * 60 * 60 * 1000;
 const SAVE_EVERY_MS = 5_000;
 
-const SERVER_STATE: StoreState = { hydrated: false, audits: [] };
-let state: StoreState = { hydrated: false, audits: [] };
+const EMPTY_LIST: SavedListState = { status: "idle", metas: [], error: null };
+const SERVER_STATE: StoreState = { hydrated: false, audits: [], remote: {}, savedList: EMPTY_LIST };
+let state: StoreState = { hydrated: false, audits: [], remote: {}, savedList: EMPTY_LIST };
 const listeners = new Set<() => void>();
 const controllers = new Map<string, AbortController>();
 const saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -295,7 +319,9 @@ async function hydrate() {
   // Anything started before hydration finished (unlikely) stays on top.
   const ids = new Set(state.audits.map((a) => a.id));
   const audits = [...state.audits, ...restored.filter((r) => !ids.has(r.id))].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  setState({ hydrated: true, audits });
+  setState({ ...state, hydrated: true, audits });
+  // Finished in this tab but never saved (e.g. reloaded mid-save): save now.
+  for (const r of audits) if (!isActive(r) && r.saved?.status !== "saved") scheduleSave(r.id);
 }
 
 function ensureHydrated() {
@@ -322,9 +348,27 @@ export function useAuditStore(): StoreState {
   return useSyncExternalStore(subscribe, () => state, () => SERVER_STATE);
 }
 
+/**
+ * One audit by id. Not in this tab → fetched from saved audits; `hydrated`
+ * stays false (screens show "Loading…") until that's settled.
+ */
 export function useAuditRecord(id: string): { hydrated: boolean; record: AuditRecord | undefined } {
   const s = useAuditStore();
-  return { hydrated: s.hydrated, record: s.audits.find((a) => a.id === id) };
+  const record = s.audits.find((a) => a.id === id);
+  const remote = s.remote[id];
+  useEffect(() => {
+    if (s.hydrated && !record && remote === undefined) void loadSaved(id);
+  }, [s.hydrated, record, remote, id]);
+  return { hydrated: s.hydrated && (!!record || (remote !== undefined && remote !== "loading")), record };
+}
+
+/** The saved-audits list (server), refreshed on mount and after each save or delete. */
+export function useSavedAudits(): SavedListState & { refresh: () => void } {
+  const s = useAuditStore();
+  useEffect(() => {
+    void refreshSavedList();
+  }, []);
+  return { ...s.savedList, refresh: () => void refreshSavedList() };
 }
 
 // ------------------------------------------------------------ actions
@@ -371,15 +415,7 @@ export function startAudit(url: string, options: AuditOptions): string {
     pacingNote: null,
     summary: null,
   };
-  // Keep the list short: drop the oldest finished audits.
-  let audits = [record, ...state.audits];
-  while (audits.length > MAX_AUDITS) {
-    const oldest = [...audits].reverse().find((a) => !isActive(a));
-    if (!oldest) break;
-    audits = audits.filter((a) => a !== oldest);
-    void idbDelete("audits", oldest.id);
-  }
-  setState({ ...state, audits });
+  setState({ ...state, audits: trim([record, ...state.audits], id) });
   persistNow(id);
   void run(id, url, options);
   return id;
@@ -392,6 +428,7 @@ async function run(id: string, url: string, options: AuditOptions) {
     controllers.delete(id);
     patch(id, { queued: 0, ...change });
     persistNow(id);
+    scheduleSave(id);
   };
 
   let discovery: DiscoveryResult;
@@ -553,6 +590,7 @@ export function startSpeed(id: string) {
     controllers.delete(id);
     patch(id, { phase: "done", summary: summaryOf(get(id)?.audit ?? null, r.options) });
     persistNow(id);
+    scheduleSave(id);
   });
 }
 
@@ -574,6 +612,7 @@ export function runDiagnosis(id: string, url: string) {
     .then(([mobile, desktop]) => {
       set({ status: "done", mobile, desktop });
       persistNow(id);
+      if (!isActive(get(id)!)) scheduleSave(id);
     })
     .catch((err) => set({ status: "error", error: err instanceof Error ? err.message : String(err) }));
 }
@@ -598,6 +637,7 @@ export function setContentCounts(id: string, counts: { warnings: number; notices
   if (r.summary.counted && r.summary.warnings === counts.warnings && r.summary.notices === counts.notices) return;
   patch(id, { summary: { ...r.summary, ...counts, counted: true } });
   persistNow(id);
+  scheduleSave(id);
 }
 
 export function stopAudit(id: string) {
@@ -611,4 +651,113 @@ export function removeAudit(id: string) {
   saveTimers.delete(id);
   setState({ ...state, audits: state.audits.filter((a) => a.id !== id) });
   void idbDelete("audits", id);
+}
+
+/** Delete an audit from saved audits and from this tab. */
+export async function deleteAudit(id: string): Promise<void> {
+  const t = uploadTimers.get(id);
+  if (t) clearTimeout(t);
+  uploadTimers.delete(id);
+  dirty.delete(id);
+  await deleteSavedRecord(id);
+  removeAudit(id);
+  setState({ ...state, savedList: { ...state.savedList, metas: state.savedList.metas.filter((m) => m.id !== id) } });
+}
+
+// ------------------------------------------------------------ saved audits
+
+/** Opened audits are kept in memory; drop the oldest finished ones past MAX_AUDITS (they're saved). */
+function trim(audits: AuditRecord[], keep: string): AuditRecord[] {
+  let out = audits;
+  while (out.length > MAX_AUDITS) {
+    const oldest = [...out].reverse().find((a) => !isActive(a) && a.id !== keep && a.saved?.status !== "saving");
+    if (!oldest) break;
+    out = out.filter((a) => a !== oldest);
+    void idbDelete("audits", oldest.id);
+  }
+  return out;
+}
+
+const SAVE_DEBOUNCE_MS = 1_000;
+const uploadTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const uploading = new Set<string>();
+/** Changed while an upload was in flight — upload again when it ends. */
+const dirty = new Set<string>();
+
+/** Save a finished/stopped/failed audit to the server soon (debounced; re-saves overwrite). */
+function scheduleSave(id: string) {
+  const r = get(id);
+  if (!r || isActive(r) || !r.audit) return; // nothing crawled = nothing to save
+  if (uploading.has(id)) {
+    dirty.add(id);
+    return;
+  }
+  const t = uploadTimers.get(id);
+  if (t) clearTimeout(t);
+  uploadTimers.set(
+    id,
+    setTimeout(() => {
+      uploadTimers.delete(id);
+      void upload(id);
+    }, SAVE_DEBOUNCE_MS)
+  );
+}
+
+async function upload(id: string) {
+  const r = get(id);
+  if (!r || isActive(r) || !r.audit) return;
+  uploading.add(id);
+  patch(id, { saved: { status: "saving", at: r.saved?.at ?? null, error: null } });
+  try {
+    const meta = await uploadRecord(r);
+    if (get(id)) patch(id, { saved: { status: "saved", at: meta.savedAt, error: null } });
+    const metas = [meta, ...state.savedList.metas.filter((m) => m.id !== id)].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    setState({ ...state, savedList: { ...state.savedList, metas } });
+  } catch (err) {
+    if (get(id)) patch(id, { saved: { status: "error", at: r.saved?.at ?? null, error: err instanceof Error ? err.message : String(err) } });
+  } finally {
+    uploading.delete(id);
+    if (get(id)) persistNow(id);
+  }
+  if (dirty.delete(id)) scheduleSave(id);
+}
+
+/** Try a failed save again (button on the list and the audit screen). */
+export function retrySave(id: string) {
+  scheduleSave(id);
+}
+
+let listInFlight: Promise<void> | null = null;
+
+function refreshSavedList(): Promise<void> {
+  if (listInFlight) return listInFlight;
+  setState({ ...state, savedList: { ...state.savedList, status: state.savedList.status === "ready" ? "ready" : "loading" } });
+  listInFlight = listSavedMetas()
+    .then((metas) => setState({ ...state, savedList: { status: "ready", metas, error: null } }))
+    .catch((err) => setState({ ...state, savedList: { ...state.savedList, status: "error", error: err instanceof Error ? err.message : String(err) } }))
+    .finally(() => {
+      listInFlight = null;
+    });
+  return listInFlight;
+}
+
+async function loadSaved(id: string) {
+  if (state.remote[id] === "loading") return;
+  setState({ ...state, remote: { ...state.remote, [id]: "loading" } });
+  try {
+    const r = await downloadRecord(id);
+    if (!r) {
+      setState({ ...state, remote: { ...state.remote, [id]: "missing" } });
+      return;
+    }
+    // Adopted by this tab, so a refresh brings it back from IndexedDB.
+    const record: AuditRecord = { ...r, session: sessionId(), saved: { status: "saved", at: null, error: null } };
+    const { [id]: _done, ...remote } = state.remote;
+    void _done;
+    const audits = get(id) ? state.audits : trim([...state.audits, record].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), id);
+    setState({ ...state, audits, remote });
+  } catch (err) {
+    console.error("Couldn't open saved audit:", err);
+    setState({ ...state, remote: { ...state.remote, [id]: "error" } });
+  }
 }

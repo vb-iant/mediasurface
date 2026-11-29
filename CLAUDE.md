@@ -688,7 +688,8 @@ now-retired "Mediasurface SEO" board), tracking task
   copy of the audit so that work is low-priority and the progress bar /
   Stop button stay responsive. Not yet exercised against a real
   5,000-page site (none to hand that's fair to crawl just for a test).
-- **No persistence in v1.** Results live in the browser tab. Output is an
+- **No persistence in v1** (superseded 2026-11-29 — see "Saved audits").
+  Results lived in the browser tab. Output is an
   on-screen report; saved history is where the deferred Postgres/Vercel
   Blob decision gets triggered. **Never write audit data to GitHub** —
   every repo write triggers a Vercel deploy. (The original "Mediasurface-
@@ -1501,6 +1502,79 @@ console errors, no horizontal scroll at 390px; cookie path-scoped to the
 link; withdraw → "link isn't active", restore → passcode gate; passcode
 reset → existing session sent back to the gate; garbage upload 400,
 unauthenticated 401.
+
+### Saved audits (built 2026-11-29, Ian; CTRL `tm-1791737761281`)
+
+**Reverses "results live only in the tab" for the admin's own audits.**
+Scope agreed with Ian 2026-11-29 (v1, no run comparison):
+1. Every finished audit is saved automatically — no Save button. Stopped
+   and failed ones too (if anything was crawled), marked **Partial** with
+   the reason (stopped, error, page cap, link checks / speed cut short).
+2. The whole `AuditRecord` (crawl + options + summary) is stored gzipped,
+   so a saved audit reopens exactly as it was, every screen. Content scans
+   too.
+3. Kept until deleted (Delete on the list, with a confirm). No expiry.
+4. `/admin/seo` lists saved audits **by site (host after redirects), then
+   date, newest first** — replaces "This session's audits".
+5. Publishing works from a saved audit (it loads into the store, the
+   "Share with client" panel is unchanged). A published snapshot is its own
+   blob and stays even if the saved audit is deleted.
+- Not in v1: run comparison; scheduled re-audits (will reuse this storage).
+
+**Storage** — same private Blob store as client publishing, via
+`src/lib/client-reports/storage.ts` (local folder in dev when
+`BLOB_READ_WRITE_TOKEN` is unset; `CLIENT_REPORTS_DIR` for `next start`).
+Never GitHub. Code: `src/lib/seo/saved/` (types, server store, route
+errors), routes `/api/seo/saved` (GET list), `/api/seo/saved/[id]` (GET
+meta, POST commit, DELETE), `/api/seo/saved/[id]/parts/[n]?rev=` (PUT/GET
+one part). All check `ms_session` (401), like the other `/api/seo` routes.
+- `saved-audits/meta/<id>.json` — what the list shows (`SavedAuditMeta`:
+  kind, host, dates, phase, partial + note, options, summary, rev, parts).
+- `saved-audits/data/<id>/<rev>-<n>.gz` — the gzipped record in parts of
+  ≤3.5 MB (`SAVED_PART_BYTES`, max 20 parts). **Why parts:** Vercel caps
+  function requests *and responses* at 4.5 MB, and a big audit gzips past
+  that. Chosen over Blob client uploads because downloads hit the same cap
+  on a private store, and parts work identically with the local driver.
+- Save = PUT every part under a new `rev`, then POST the meta. The server
+  checks every part of that rev exists before writing the meta (so a
+  half-done upload never lists), then deletes other revs' parts. A part
+  that never gets committed (tab closed mid-save) is left orphaned until
+  that audit is deleted — harmless, tiny.
+- List = one small read per meta (10 at a time). Fine at tens–hundreds of
+  audits; an index file would be the fix if it ever gets slow.
+
+**Browser** — `saved-client.ts` (gzip with the native CompressionStream so
+packing a big audit doesn't freeze the page; upload/download/join).
+`audit-store.ts`: `scheduleSave()` (1s debounce; re-saved if it changes
+while uploading) runs when an audit finishes/stops/fails, after a speed
+re-run, a diagnosis, and content counts. A record carries a local-only
+`saved` state (stripped before upload) shown next to the phase badge
+("Saving… / Saved / Not saved — Try again"). On hydrate, finished records
+not yet saved are saved. `useAuditRecord()` fetches an audit that isn't in
+this tab from saved audits (screens show "Loading…" until then) and adopts
+it into this tab's session (so a refresh keeps it). Opened audits beyond 10
+are dropped from memory (they're saved). The session store / IndexedDB
+behaviour from phase 5a is otherwise unchanged — it's still what keeps a
+running crawl alive across navigation.
+
+**Sizes:** velocity-b.com audit (72 pages) = 45 KB gzipped; content scan
+21 KB.
+
+**Verified locally 2026-11-29** (`next build`, `next start` with a local
+store, headless Chromium): velocity-b.com audit (speed off) saved
+automatically — baseline unchanged (72 pages, 6 errors, 101 warnings, 83
+notices); a fresh browser context (new session, empty IndexedDB) lists it
+under www.velocity-b.com and reopens it with identical tiles, stage
+screens, the Share with client panel, and survives a reload; content scan
+saved and re-saved once its counts were known; contentbloom.com stopped
+after 8s → saved as "Partial · Stopped before it finished"; Delete removes
+meta + parts, the deleted audit's URL shows "isn't available". Multi-part:
+a 5.4 MB gzipped record uploaded in 2 parts, committed, downloaded and
+unzipped byte-identical; commit with a missing part → 400; a 3.6 MB part →
+413; bad id → 400; unauthenticated → 401.
+
+**Live check (Ian):** run any audit on mediasurface.app → "Saved" appears
+next to the badge → it's in the list on /admin/seo from another browser.
 
 ## Build status
 

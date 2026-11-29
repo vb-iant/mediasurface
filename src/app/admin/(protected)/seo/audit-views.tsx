@@ -12,7 +12,7 @@ import { useRouter } from "next/navigation";
 import { useDeferredValue, useEffect, useMemo, useRef } from "react";
 import { computeFindings, summarise, type Finding } from "@/lib/seo/findings";
 import type { AuditResult } from "@/lib/seo/types";
-import { activeAudit, isActive, isContentScan, startAudit, stopAudit, useAuditRecord, type AuditPhase, type AuditRecord } from "./audit-store";
+import { activeAudit, isActive, isContentScan, retrySave, startAudit, stopAudit, useAuditRecord, type AuditPhase, type AuditRecord } from "./audit-store";
 import {
   AiPanel,
   AuditBanners,
@@ -54,6 +54,29 @@ export function PhaseBadge({ phase }: { phase: AuditPhase }) {
     <span className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${BADGE[tone]}`}>
       {isActive({ phase } as AuditRecord) && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />}
       {PHASE_LABEL[phase]}
+    </span>
+  );
+}
+
+/** "14:05" today, "29 Nov 2026, 14:05" otherwise (saved audits come back days later). */
+export function startedLabel(iso: string): string {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}, ${time}`;
+}
+
+/** Saved / Saving… / Not saved (with Retry), next to the phase badge. */
+export function SaveStatus({ record }: { record: AuditRecord }) {
+  if (isActive(record) || !record.audit) return null;
+  const s = record.saved;
+  if (!s || s.status === "saving") return <span className={`text-xs ${muted}`}>Saving…</span>;
+  if (s.status === "saved") return <span className={`text-xs ${muted}`}>Saved</span>;
+  return (
+    <span className="text-xs text-red-600 dark:text-red-400" title={s.error ?? undefined}>
+      Not saved{s.error ? ` — ${s.error}` : ""}.{" "}
+      <button type="button" onClick={() => retrySave(record.id)} className="font-medium underline underline-offset-2">
+        Try again
+      </button>
     </span>
   );
 }
@@ -108,10 +131,10 @@ function MissingAudit({ hydrated }: { hydrated: boolean }) {
         <div className={`${card} px-4 py-6 text-sm`}>
           <p className="text-zinc-900 dark:text-zinc-50">This audit isn&apos;t available.</p>
           <p className={`mt-1 ${muted}`}>
-            Results are only kept in the browser tab that ran them, until it&apos;s closed.
+            It may have been deleted, or it couldn&apos;t be loaded. Check the saved audits list.
           </p>
           <Link href="/admin/seo" className="mt-3 inline-block font-medium underline underline-offset-2">
-            Start a new audit
+            Saved audits
           </Link>
         </div>
       ) : (
@@ -161,10 +184,10 @@ function AuditHeader({ record, crumb }: { record: AuditRecord; crumb?: StageDef 
               {crumb ? crumb.title : host(record.requestedUrl)}
             </h1>
             <PhaseBadge phase={record.phase} />
+            <SaveStatus record={record} />
           </div>
           <p className={`mt-1 text-xs ${muted}`}>
-            {audit?.discovery.startUrl ?? record.requestedUrl} · started{" "}
-            {new Date(record.createdAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
+            {audit?.discovery.startUrl ?? record.requestedUrl} · started {startedLabel(record.createdAt)}
             {audit && ` · ${formatDuration(audit.startedAt, audit.finishedAt)}`} · up to{" "}
             {record.options.pageLimit.toLocaleString("en-GB")} pages
             {!record.options.checkExternal && " · external links not checked"}

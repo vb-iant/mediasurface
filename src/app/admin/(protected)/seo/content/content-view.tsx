@@ -15,7 +15,7 @@ import type { ContentFinding, ContentModel, ContentPage, TargetResult, TopicPhra
 import { FIELD_LABEL, MAX_TARGET_PHRASES } from "@/lib/seo/content/model";
 import { CLARITY_LABEL } from "@/lib/seo/content/workbook";
 import { activeAudit, isActive, prefillContentScan, setContentCounts, startAudit, stopAudit, useAuditRecord, type AuditRecord } from "../audit-store";
-import { PhaseBadge } from "../audit-views";
+import { PhaseBadge, SaveStatus, startedLabel } from "../audit-views";
 import { StatTile, card, displayPath, formatDuration, muted } from "../report";
 import { useContentModel } from "./use-content-model";
 
@@ -61,9 +61,9 @@ export function ContentScanView({ id }: { id: string }) {
         {hydrated ? (
           <div className={`${card} px-4 py-6 text-sm`}>
             <p className="text-zinc-900 dark:text-zinc-50">This scan isn&apos;t available.</p>
-            <p className={`mt-1 ${muted}`}>Results are only kept in the browser tab that ran them, until it&apos;s closed.</p>
+            <p className={`mt-1 ${muted}`}>It may have been deleted, or it couldn&apos;t be loaded. Check the saved audits list.</p>
             <Link href="/admin/seo" className="mt-3 inline-block font-medium underline underline-offset-2">
-              Start a new scan
+              Saved audits
             </Link>
           </div>
         ) : (
@@ -179,10 +179,10 @@ function Header({ record }: { record: AuditRecord }) {
               Content scan
             </span>
             <PhaseBadge phase={record.phase} />
+            <SaveStatus record={record} />
           </div>
           <p className={`mt-1 text-xs ${muted}`}>
-            {audit?.discovery.startUrl ?? record.requestedUrl} · started{" "}
-            {new Date(record.createdAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
+            {audit?.discovery.startUrl ?? record.requestedUrl} · started {startedLabel(record.createdAt)}
             {audit && ` · ${formatDuration(audit.startedAt, audit.finishedAt)}`} · up to{" "}
             {record.options.pageLimit.toLocaleString("en-GB")} pages ·{" "}
             {phrases.length ? `${phrases.length} target phrase${phrases.length === 1 ? "" : "s"}` : "no target phrases"}
